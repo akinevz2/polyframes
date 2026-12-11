@@ -133,7 +133,16 @@ export async function runRofiDmenu(
 ): Promise<{ stdout: string; status: number | null }> {
     // dmenu dialogs position with the same bar anchor + label offset.
     const pos = await menuPositionArgs(xOffsetPx);
-    const r = spawnSync("rofi", [...rofiArgs, ...pos], {
+    const r = spawnSync("rofi", [
+        // the MOUSE: a single LEFT CLICK submits — the default select
+        // on MousePrimary is cleared and the accept claims it, so a
+        // click behaves exactly like Return (the select/accept
+        // ambiguity made click sequences unpredictable: the default
+        // accept was MouseDPrimary — the double click)
+        "-me-select-entry", "",
+        "-me-accept-entry", "MousePrimary",
+        ...rofiArgs, ...pos,
+    ], {
         env: wmEnv(),
         input,
         encoding: "utf8",
