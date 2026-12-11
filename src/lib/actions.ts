@@ -367,12 +367,26 @@ export async function toggleFocus(wid: string): Promise<void> {
         const flt =
             (await hc.attr(`clients.${wid}.floating_effectively`)) === "true";
         const active = await getFocusedWid();
-        if (min && flt) {
+        if (min) {
+            // RESUMMON — one step, float state untouched (the machine's
+            // contract): unminimize first — hlwm re-attaches the client
+            // per its own state (a float surfaces floating, a tiled
+            // client joins the currently focused frame) — then focus
+            // and raise. This is the same restore semantics the
+            // right-click dismiss uses for its unminimize branch.
+            //
+            // The former `min && flt` branch ran runHelper(SELF,
+            // ["tile", wid]) — `polyframes tile`, a command this binary
+            // has not had since the geometry verbs migrated to herbctl.
+            // runHelper rejects on the nonzero exit and the rejection
+            // aborted the machine BEFORE the unminimize, so minimized
+            // floats never resummoned ("Error: [object Object]",
+            // reproduced live 2026-12-11). Verified live: jumpto alone
+            // resummons (hlwm 0.9.5 unminimizes on focus).
             ui("toggleFocus: %s minimized -> unminimize", wid);
-            await runHelper(SELF, ["tile", wid]);
             await hc.setAttr(`clients.${wid}.minimized`, "false");
-            await hc.setAttr(`clients.${wid}.floating`, "false");
             await hc.jumpto(wid);
+            await hc.raise(wid);
         } else if (flt && wid === active) {
             // Focused floating: re-tile it. hc_tile navigates to the
             // closest empty frame (or splits a new one) FIRST, then the
