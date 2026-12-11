@@ -17,12 +17,15 @@
 //   Unminimize     — restore the target window
 //   Minimize all   — minimize every window sharing the target's
 //                    (frame, class) group
-//   Focus          — change the target window's frame layout to "max"
+//   Control        — focus the target window, then open herbctl's
+//                    palette pre-emplaced at the herbctl root: the
+//                    default non-parameter verbs act on THIS window
 //   Close          — close the target window
 
 import * as hc from "../hc";
 import { ui } from "../debug";
 import { tile } from "herbctl/src/lib/tile.js";
+import { spawnDetached } from "../actions";
 import { runRofiDmenu } from "./rofi";
 
 const BIN_DIR = `${process.env.HOME}/.local/bin`;
@@ -64,15 +67,13 @@ export async function windowMenu(args: string[], xOffsetPx = 0): Promise<void> {
     }
 
     // Window state for menu filtering.
-    const isInMaxFrame = await hc.attr(`clients.${wid}.parent_frame.algorithm`);
     const isMinimizedRaw = await hc.attr(`clients.${wid}.minimized`);
     const isMinimized = isMinimizedRaw === "true";
     // NOTE: the shell original compared against "1" here — hlwm reports
     // booleans as "true"/"false", so the Unminimize branch was
     // unreachable there; fixed in this port.
 
-    const menu: string[] = ["Tile"];
-    if (isInMaxFrame !== "max") menu.push("Focus");
+    const menu: string[] = ["Tile", "Control"];
     menu.push("Maximize");
     if (isMinimized) {
         menu.push("Unminimize");
@@ -154,8 +155,15 @@ export async function windowMenu(args: string[], xOffsetPx = 0): Promise<void> {
             if (cc === "0") await hc.cmd("remove");
             return;
         }
-        case "Focus":
-            await hc.cmd("attr", `clients.${wid}.parent_frame.algorithm`, "max");
+        case "Control":
+            // The right-clicked window becomes the verb target: focus
+            // it FIRST (jumpto — focus + raise + the tag switch), THEN
+            // open herbctl's palette pre-emplaced at the herbctl root.
+            // The palette's rofi windows are unmanaged (the WM's focus
+            // never moves off the controlled window), so every default
+            // non-parameter verb acts on THIS window.
+            await hc.cmd("jumpto", wid);
+            spawnDetached("herbctl", ["open", "herbctl"], { toLog: true });
             return;
         case "Close":
             await hc.cmd("close", wid);
