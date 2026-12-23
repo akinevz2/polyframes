@@ -31,5 +31,8 @@
     "bun",
     "herbctl",
     "herbstutil"
-  ]
+  ],
+  "overrides": {
+    "@opentui/core": "0.1.107"
+  }
 }
