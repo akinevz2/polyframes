@@ -154,7 +154,10 @@ export async function labelStartOffsetPx(match: LabelMatch): Promise<number> {
         return 0;
     }
     const charPx = charPixelWidth();
-    const dx = Math.round((hit.cumBefore + hit.len / 2) * charPx);
+    // the label's LEFT edge, not its center: the south-west anchored
+    // menu grows rightwards FROM the label's start (the menu's left
+    // corner aligns with the label text's first character).
+    const dx = Math.round(hit.cumBefore * charPx);
     ui("barlabel: start-relative label %d/%d chars=%d/%d -> dx=%dpx",
         hit.index + 1, rows.length, hit.len, hit.total, dx);
     return dx;
