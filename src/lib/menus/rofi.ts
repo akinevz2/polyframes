@@ -78,12 +78,39 @@ function parseHlwmRect(s: string | null | undefined): Rect | null {
  * rendered label character arithmetic (see lib/barlabel.ts; 0 = the
  * centered default for keybind-opened menus).
  *
+ * Click-attach: with mode "click" the horizontal anchor comes from the
+ * POINTER (xdotool) — the pointer is where the user interacted; the
+ * label arithmetic (xOffsetPx) is only the fail-soft fallback (the
+ * char-math assumed one centered module; the bar reshuffles move the
+ * module, the pointer never lies). Mode "static" positions nothing —
+ * the .rasi owns the geometry (the keybind menus).
+ *
  * Rofi theme offsets don't need the menu's own size: `anchor` picks the
  * edge (south = bottom-anchored, north = top-anchored) and the offsets
  * are relative to that anchor point. Stacks with the width-only
  * `-theme-str` fragments the menus already pass.
  */
-export async function menuPositionArgs(xOffsetPx = 0): Promise<string[]> {
+export type MenuMode = "click" | "center" | "static" | undefined;
+
+/** Pointer x (the clicked point, usually) via xdotool; null on failure. */
+async function pointerX(): Promise<number | null> {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    try {
+        const { stdout } = await promisify(execFile)("xdotool", ["getmouselocation"]);
+        const m = stdout.match(/^x:(\d+)/);
+        return m ? Number(m[1]) : null;
+    } catch {
+        return null;
+    }
+}
+
+export async function menuPositionArgs(
+    xOffsetPx = 0,
+    mode: MenuMode | "click" | "center" | "static" = "click",
+): Promise<string[]> {
+    // static: the specialized .rasi owns the position entirely.
+    if (mode === "static") return [];
     const mon = parseHlwmRect(await hc.attr("monitors.focus.geometry"));
     const work = parseHlwmRect(await hc.attr("tags.focus.tiling.root.content_geometry"));
     if (!mon || !work) return [];
@@ -92,8 +119,14 @@ export async function menuPositionArgs(xOffsetPx = 0): Promise<string[]> {
     const padBottom = (mon.y + mon.height) - (work.y + work.height);
     const gap = 4;
 
-    // Horizontal: the clicked label's offset from the bar's center.
-    const dx = Math.round(xOffsetPx);
+    // Horizontal: the interaction point. A click mode reads the
+    // POINTER (relative to the monitor's center — the south anchor
+    // centers on it); the label math is the fallback.
+    let dx = Math.round(xOffsetPx);
+    if (mode === "click") {
+        const px = await pointerX();
+        if (px !== null) dx = px - (mon.x + Math.round(mon.width / 2));
+    }
 
     if (padBottom >= padTop && padBottom > 0) {
         // Bottom bar: bottom-anchor the menu just above it.
@@ -112,9 +145,9 @@ export async function menuPositionArgs(xOffsetPx = 0): Promise<string[]> {
  * `<self> <subArgs...>` as the mode's backend. stdio is inherited,
  * like the shell originals' exec. Never returns.
  */
-export async function launchRofi(rofiArgs: string[], backendArgs: string[] = [], xOffsetPx = 0): Promise<never> {
+export async function launchRofi(rofiArgs: string[], backendArgs: string[] = [], xOffsetPx = 0, mode: MenuMode | "click" | "center" | "static" = "click"): Promise<never> {
     const modeCmd = [selfCommand(), ...backendArgs].map(shQuote).join(" ");
-    const pos = await menuPositionArgs(xOffsetPx);
+    const pos = await menuPositionArgs(xOffsetPx, mode);
     ui("launchRofi: rofi %j (backend: %j)", rofiArgs, modeCmd);
     const r = spawnSync("rofi", [...rofiArgs, ...pos], { env: wmEnv(), stdio: "inherit" });
     process.exit(r.status ?? 1);
@@ -130,9 +163,10 @@ export async function runRofiDmenu(
     rofiArgs: string[],
     input: string,
     xOffsetPx = 0,
+    mode: MenuMode | "click" | "center" | "static" = "click",
 ): Promise<{ stdout: string; status: number | null }> {
-    // dmenu dialogs position with the same bar anchor + label offset.
-    const pos = await menuPositionArgs(xOffsetPx);
+    // dmenu dialogs position with the same bar anchor; click-attached.
+    const pos = await menuPositionArgs(xOffsetPx, mode);
     const r = spawnSync("rofi", [
         // the MOUSE: a single LEFT CLICK submits — the default select
         // on MousePrimary is cleared and the accept claims it, so a
