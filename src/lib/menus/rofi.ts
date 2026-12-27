@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { selfCommand } from "../self";
 import { ui } from "../debug";
 import * as hc from "../hc";
+import { barModuleAlignment } from "../barlabel";
 import type { Rect } from "herbctl/src/lib/geometry.js";
 import { always } from "../debug";
 
@@ -79,11 +80,12 @@ function parseHlwmRect(s: string | null | undefined): Rect | null {
  * centered default for keybind-opened menus).
  *
  * Click-attach: with mode "click" the horizontal anchor comes from the
- * POINTER (xdotool) — the pointer is where the user interacted; the
- * label arithmetic (xOffsetPx) is only the fail-soft fallback (the
- * char-math assumed one centered module; the bar reshuffles move the
- * module, the pointer never lies). Mode "static" positions nothing —
- * the .rasi owns the geometry (the keybind menus).
+ * POINTER and the ANCHOR follows the polybar module's side
+ * (barModuleAlignment: south-west for a left module, south-east for a
+ * right one, south for center) — the module-edge anchor keeps the
+ * spawned window wholly on-screen even at the extreme labels.
+ * Mode "static" positions nothing — the .rasi owns the geometry (the
+ * keybind menus).
  *
  * Rofi theme offsets don't need the menu's own size: `anchor` picks the
  * edge (south = bottom-anchored, north = top-anchored) and the offsets
@@ -119,13 +121,27 @@ export async function menuPositionArgs(
     const padBottom = (mon.y + mon.height) - (work.y + work.height);
     const gap = 4;
 
-    // Horizontal: the interaction point. A click mode reads the
-    // POINTER (relative to the monitor's center — the south anchor
-    // centers on it); the label math is the fallback.
+    // Horizontal: the interaction point, ANCHORED TO THE MODULE'S
+    // BAR-SIDE (barModuleAlignment — the click menus never off-screen:
+    // a left-module click anchors the menu's LEFT edge near the
+    // pointer, a right one its RIGHT edge; the center keeps the
+    // pointer-centered south anchor).
     let dx = Math.round(xOffsetPx);
     if (mode === "click") {
         const px = await pointerX();
-        if (px !== null) dx = px - (mon.x + Math.round(mon.width / 2));
+        if (px !== null) {
+            const align = barModuleAlignment();
+            if (align === "left") {
+                dx = px - mon.x - 8; // from the screen's left edge
+                if (dx < 0) dx = Math.round(xOffsetPx) || dx;
+                return ["-theme-str", `window { anchor: south-west; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
+            }
+            if (align === "right") {
+                dx = (mon.x + mon.width) - px - 8; // from the right edge
+                return ["-theme-str", `window { anchor: south-east; x-offset: -${dx >= 0 ? dx : -dx}px; y-offset: -${padBottom + gap}px; }`];
+            }
+            dx = px - (mon.x + Math.round(mon.width / 2));
+        }
     }
 
     if (padBottom >= padTop && padBottom > 0) {

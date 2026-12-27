@@ -39,6 +39,36 @@ export function charPixelWidth(configPath?: string): number {
     return barFontPixelSize(configPath) * 0.6;
 }
 
+/** Parse the polybar config for the polyframes module's placement:
+ *  which modules-LEFT/center/right list carries the name, per bar
+ *  section. "left" (the current single-bar preset) wins the anchor
+ *  contract — the click menus anchor to the module's SIDE, never
+ *  off-screen.
+ */
+export type BarAnchor = "left" | "center" | "right";
+export function barModuleAlignment(configPath = `${process.env.HOME}/.config/polybar/config.ini`): BarAnchor {
+    try {
+        const ini = readFileSync(configPath, "utf8");
+        const counts: Record<BarAnchor, number> = { left: 0, center: 0, right: 0 };
+        for (const line of ini.split("\n")) {
+            const m = line.match(/^\s*modules-(left|center|right)\s*=\s*(.*)$/i);
+            if (!m) continue;
+            // the lists are space-separated module names; count the
+            // polyframes mention's distance from the anchor edge
+            const names = m[2].trim().split(/\s+/);
+            const at = names.indexOf("polyframes");
+            if (at >= 0) counts[m[1].toLowerCase() as BarAnchor] += (names.length - at);
+        }
+        // the smallest cumulative distance from an edge anchor wins
+        // (left: at=0 is distance 1; center: mid counts highest)
+        const entries: [BarAnchor, number][] = [["left", counts.left], ["center", counts.center * 2], ["right", counts.right]];
+        entries.sort((a, b) => a[1] - b[1]);
+        return entries[0][1] > 0 ? entries[0][0] : "left";
+    } catch {
+        return "left"; // fail-soft to the current preset's shape
+    }
+}
+
 /**
  * The rendered ORDER (same rank sort as render(): WM order with the
  * minimized groups pushed last) + per-group visible char counts.
