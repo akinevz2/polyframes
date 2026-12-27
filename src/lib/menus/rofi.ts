@@ -134,11 +134,11 @@ export async function menuPositionArgs(
             if (align === "left") {
                 dx = px - mon.x - 8; // from the screen's left edge
                 if (dx < 0) dx = Math.round(xOffsetPx) || dx;
-                return ["-theme-str", `window { anchor: south-west; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
+                return ["-theme-str", `window { anchor: southwest; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
             }
             if (align === "right") {
                 dx = (mon.x + mon.width) - px - 8; // from the right edge
-                return ["-theme-str", `window { anchor: south-east; x-offset: -${dx >= 0 ? dx : -dx}px; y-offset: -${padBottom + gap}px; }`];
+                return ["-theme-str", `window { anchor: southeast; x-offset: -${dx >= 0 ? dx : -dx}px; y-offset: -${padBottom + gap}px; }`];
             }
             dx = px - (mon.x + Math.round(mon.width / 2));
         }
