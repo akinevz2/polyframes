@@ -75,37 +75,25 @@ function parseHlwmRect(s: string | null | undefined): Rect | null {
  * Menu positioning per the bar: the menu anchors at the BAR's edge
  * (below a top bar, above a bottom one — read from the pad bands:
  * monitor geometry vs the work area) and shifts horizontally by the
- * CLICKED LABEL's offset from the bar's center — computed from the
- * rendered label character arithmetic (see lib/barlabel.ts; 0 = the
- * centered default for keybind-opened menus).
+ * CLICKED LABEL's offset — the rendered label character arithmetic
+ * (see lib/barlabel.ts; 0 = the centered default for keybind-opened
+ * menus).
  *
- * Click-attach: with mode "click" the horizontal anchor comes from the
- * POINTER and the ANCHOR follows the polybar module's side
- * (barModuleAlignment: south-west for a left module, south-east for a
- * right one, south for center) — the module-edge anchor keeps the
- * spawned window wholly on-screen even at the extreme labels.
- * Mode "static" positions nothing — the .rasi owns the geometry (the
- * keybind menus).
+ * Click-attach: mode "click" uses the CHARACTER-OFFSET positioning —
+ * consistent over pointer-driven (the label arithmetic is
+ * deterministic per label: the same click spawns the same position);
+ * the ANCHOR follows the polybar module's side (barModuleAlignment:
+ * southwest for a left module, southeast for a right one, south for
+ * center), so the spawned window stays on-screen at the extreme
+ * labels. Mode "static" positions nothing — the .rasi owns the
+ * geometry (the keybind menus).
  *
- * Rofi theme offsets don't need the menu's own size: `anchor` picks the
- * edge (south = bottom-anchored, north = top-anchored) and the offsets
- * are relative to that anchor point. Stacks with the width-only
+ * Rofi theme offsets don't need the menu's own size: `location` picks
+ * the SCREEN anchor point, `anchor` the WINDOW corner placed onto it,
+ * the offsets run from there. Stacks with the width-only
  * `-theme-str` fragments the menus already pass.
  */
 export type MenuMode = "click" | "center" | "static" | undefined;
-
-/** Pointer x (the clicked point, usually) via xdotool; null on failure. */
-async function pointerX(): Promise<number | null> {
-    const { execFile } = await import("node:child_process");
-    const { promisify } = await import("node:util");
-    try {
-        const { stdout } = await promisify(execFile)("xdotool", ["getmouselocation"]);
-        const m = stdout.match(/^x:(\d+)/);
-        return m ? Number(m[1]) : null;
-    } catch {
-        return null;
-    }
-}
 
 export async function menuPositionArgs(
     xOffsetPx = 0,
@@ -121,39 +109,24 @@ export async function menuPositionArgs(
     const padBottom = (mon.y + mon.height) - (work.y + work.height);
     const gap = 4;
 
-    // Horizontal: the interaction point, ANCHORED TO THE MODULE'S
-    // BAR-SIDE (barModuleAlignment — the click menus never off-screen:
-    // a left-module click anchors the menu's LEFT edge near the
-    // pointer, a right one its RIGHT edge; the center keeps the
-    // pointer-centered south anchor).
-    let dx = Math.round(xOffsetPx);
+    // Horizontal: the CHARACTER-OFFSET interaction point, ANCHORED TO
+    // THE MODULE'S BAR-SIDE (barModuleAlignment — the click menus
+    // never off-screen: a left-module label anchors the menu's LEFT
+    // edge at its column, a right one its RIGHT edge; the center
+    // keeps the pointer-centered south anchor). The label arithmetic
+    // (xOffsetPx from labelStartOffsetPx) is START-relative for the
+    // side anchors.
+    const dx = Math.round(xOffsetPx);
     if (mode === "click") {
-        const px = await pointerX();
-        if (px !== null) {
-            const align = barModuleAlignment();
-            if (align === "left") {
-                dx = px - mon.x - 8; // from the screen's left edge
-                if (dx < 0) dx = Math.round(xOffsetPx) || dx;
-                return ["-theme-str", `window { location: southwest; anchor: southwest; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
-            }
-            if (align === "right") {
-                dx = (mon.x + mon.width) - px - 8; // from the right edge
-                return ["-theme-str", `window { location: southeast; anchor: southeast; x-offset: -${dx >= 0 ? dx : -dx}px; y-offset: -${padBottom + gap}px; }`];
-            }
-            dx = px - (mon.x + Math.round(mon.width / 2));
+        const align = barModuleAlignment();
+        if (align === "left") {
+            return ["-theme-str", `window { location: southwest; anchor: southwest; x-offset: ${dx >= 8 ? dx : 8}px; y-offset: -${padBottom + gap}px; }`];
+        }
+        if (align === "right") {
+            return ["-theme-str", `window { location: southeast; anchor: southeast; x-offset: -${dx >= 8 ? dx : 8}px; y-offset: -${padBottom + gap}px; }`];
         }
     }
-
-    if (padBottom >= padTop && padBottom > 0) {
-        // Bottom bar: bottom-anchor the menu just above it.
-        return ["-theme-str", `window { anchor: south; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
-    }
-    if (padTop > 0) {
-        // Top bar: top-anchor the menu just below it.
-        return ["-theme-str", `window { anchor: north; x-offset: ${dx}px; y-offset: ${padTop + gap}px; }`];
-    }
-    // No pads: keep the label's displacement, vertical center.
-    return ["-theme-str", `window { anchor: center; x-offset: ${dx}px; }`];
+    return ["-theme-str", `window { location: south; anchor: south; x-offset: ${dx}px; y-offset: -${padBottom + gap}px; }`];
 }
 
 /**

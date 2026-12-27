@@ -11,7 +11,7 @@ import { groupClients } from "./groups";
 import { frameSelection } from "./frames";
 import { ui } from "./debug";
 import { selfCommand } from "./self";
-import { labelOffsetPx } from "./barlabel";
+import { labelStartOffsetPx } from "./barlabel";
 // The shared imperatives now live in herbstutil (v0.2.0 nav module) —
 // behavior-identical ports of the same compositions, single source of
 // truth (herbstutil holds the 5s-timeout/fail-soft herbstclient layer).
@@ -159,7 +159,7 @@ export async function switcher(frame: string, cls: string): Promise<void> {
     // ALL args travel as =form options: bunli consumes dash-prefixed
     // positionals (a hidden group's selrow is -1 → the argv shifted
     // and the rofi theme got `width: 0x40003em` — the rofi error).
-    const xoffset = await labelOffsetPx({ frame, cls });
+    const xoffset = await labelStartOffsetPx({ frame, cls });
     spawnDetached(SELF, [
         "switcher-menu",
         `--cls=${cls}`,
@@ -629,6 +629,6 @@ export async function menu(wid: string): Promise<void> {
     ui("menu: wid=%s", wid);
     // The window-menu anchors under the clicked label: the wid's
     // group's label offset from the bar's center.
-    const xoffset = await labelOffsetPx({ wid });
+    const xoffset = await labelStartOffsetPx({ wid });
     spawnDetached(SELF, ["window-menu", String(wid), `--xoffset=${xoffset}`], { toLog: true });
 }

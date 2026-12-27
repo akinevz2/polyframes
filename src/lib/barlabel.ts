@@ -131,3 +131,31 @@ export async function labelOffsetPx(match: LabelMatch): Promise<number> {
         hit.index + 1, rows.length, hit.len, hit.total, dx);
     return dx;
 }
+
+/**
+ * Pixel x-offset of the matched group's label center from the
+ * MODULE LINE'S START (the left module: the bar's left edge). The
+ * start-relative companion of labelOffsetPx — the anchor the
+ * module-side (south-west) click menus position from. Resolves 0
+ * when nothing matches (fail soft → the menu just centers).
+ */
+export async function labelStartOffsetPx(match: LabelMatch): Promise<number> {
+    const clients = await getClients();
+    const groups = await groupClients(clients, "");
+    const rows = orderedLabelChars(groups);
+    const hit = rows.find(({ group }) =>
+        match.wid !== undefined ? group.rep === match.wid
+            : match.frame !== undefined && match.cls !== undefined
+                ? group.frame === match.frame && group.cls === match.cls
+                : false,
+    );
+    if (!hit) {
+        ui("barlabel: no matching group for %j -> line start", match);
+        return 0;
+    }
+    const charPx = charPixelWidth();
+    const dx = Math.round((hit.cumBefore + hit.len / 2) * charPx);
+    ui("barlabel: start-relative label %d/%d chars=%d/%d -> dx=%dpx",
+        hit.index + 1, rows.length, hit.len, hit.total, dx);
+    return dx;
+}
